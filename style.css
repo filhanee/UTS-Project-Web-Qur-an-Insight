@@ -1,0 +1,72 @@
+ :root {
+            /* Light Mode Colors */
+            --bg-primary: #f8fcfb; /* Creamy White */
+            --bg-secondary: #ffffff;
+            --text-primary: #1f2937;
+            --highlight-color: #34d399; /* Emerald 400 */
+            --link-color: #06b6d4; /* Cyan 600 */
+            --border-color: #e5e7eb;
+        }
+
+        .dark {
+            /* Dark Mode Colors */
+            --bg-primary: #0f172a; /* Slate 900 */
+            --bg-secondary: #1e293b; /* Slate 800 */
+            --text-primary: #f1f5f9; /* Slate 100 */
+            --highlight-color: #10b981; /* Emerald 500 (lighter in dark mode) */
+            --link-color: #22d3ee; /* Cyan 400 */
+            --border-color: #334155;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .quran-text {
+            font-family: 'Amiri', serif; /* Use a readable Arabic font, though Amiri might not be available, Noto will be used */
+            line-height: 2.5; /* Jarak antar baris yang nyaman */
+            text-align: right;
+            direction: rtl;
+        }
+
+        .highlighted-ayah {
+            background-color: var(--highlight-color);
+            color: var(--bg-secondary);
+            padding: 8px 12px;
+            border-radius: 8px;
+            transition: background-color 0.3s;
+        }
+
+        /* Styling for the sticky audio player */
+        .sticky-player {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 50;
+            box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Custom scrollbar for Ayat section */
+        #ayat-display::-webkit-scrollbar {
+            width: 8px;
+        }
+        #ayat-display::-webkit-scrollbar-thumb {
+            background-color: var(--highlight-color);
+            border-radius: 10px;
+        }
+        #ayat-display::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+
+        /* Animation */
+        .fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }

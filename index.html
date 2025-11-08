@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Qur'an Insight - Tadarus Digital</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <!-- Load Firebase -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase Variables (will be initialized below)
+        window.db = null;
+        window.auth = null;
+        window.userId = null;
+        window.firebaseInitialized = false;
+
+        // Use provided global variables
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Initialize Firebase
+        if (Object.keys(firebaseConfig).length > 0) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                window.db = getFirestore(app);
+                window.auth = getAuth(app);
+                // Set debug logging for Firestore
+                setLogLevel('Debug');
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+                // 'return' statement removed here as it causes SyntaxError in a top-level script
+            }
+        }
+
+        // Authentication and State Change Listener
+        onAuthStateChanged(window.auth, async (user) => {
+            if (user) {
+                window.userId = user.uid;
+                window.firebaseInitialized = true;
+                console.log("User authenticated:", window.userId);
+                // After auth, load user preferences
+                window.loadUserPreferences();
+            } else if (window.auth) {
+                // Sign in using custom token or anonymously
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(window.auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(window.auth);
+                    }
+                } catch (error) {
+                    console.error("Error during sign in:", error);
+                    window.userId = 'anonymous-' + crypto.randomUUID();
+                    window.firebaseInitialized = true;
+                    window.loadUserPreferences();
+                }
+            } else {
+                // Fallback for no Firebase config
+                window.userId = 'local-user-' + crypto.randomUUID();
+                window.firebaseInitialized = true;
+                window.loadUserPreferences();
+            }
+        });
+    </script>
+
+    <style>
+
+
+    </style>
+</head>
+
+<body class="transition-colors duration-300">
+
+    <!-- Header Minimalis -->
+    <header id="main-header"
+        class="fixed top-0 left-0 right-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm shadow-md z-40 transition-colors duration-300">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-between items-center">
+            <h1 onclick="navigateTo('home')"
+                class="text-xl sm:text-2xl font-extrabold text-cyan-600 dark:text-cyan-400 cursor-pointer transition-colors duration-300">
+                Qur'an <span class="text-emerald-500 dark:text-emerald-400">Insight</span>
+            </h1>
+            <div class="flex items-center space-x-4">
+                <button id="search-icon"
+                    class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors duration-300">
+                    <!-- Search Icon (Lucide/SVG) -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                        class="w-6 h-6 text-gray-700 dark:text-gray-300">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </button>
+                <button id="theme-toggle"
+                    class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors duration-300"
+                    aria-label="Toggle Dark Mode">
+                    <!-- Sun/Moon Icon -->
+                    <svg id="sun-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round" class="w-6 h-6 text-yellow-500 dark:hidden">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2"></path>
+                        <path d="M12 20v2"></path>
+                        <path d="m4.93 4.93 1.41 1.41"></path>
+                        <path d="m17.66 17.66 1.41 1.41"></path>
+                        <path d="M2 12h2"></path>
+                        <path d="M20 12h2"></path>
+                        <path d="m6.34 17.66-1.41 1.41"></path>
+                        <path d="m19.07 4.93-1.41 1.41"></path>
+                    </svg>
+                    <svg id="moon-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round" class="w-6 h-6 text-indigo-400 hidden dark:block">
+                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                    </svg>
+                </button>
+                <button id="font-control-btn"
+                    class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors duration-300"
+                    onclick="toggleFontControls()">
+                    <!-- Text Size Icon -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                        class="w-6 h-6 text-gray-700 dark:text-gray-300">
+                        <path d="M4 12h8"></path>
+                        <path d="M10 5v14"></path>
+                        <path d="M18 5v14"></path>
+                        <path d="M15 8h6"></path>
+                    </svg>
+                </button>
+                <div id="user-id-display" class="text-xs text-gray-500 dark:text-gray-400"></div>
+            </div>
+        </div>
+        <!-- Font Controls Dropdown -->
+        <div id="font-controls"
+            class="hidden absolute right-4 mt-2 p-3 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700 transition-all duration-300 z-50">
+            <label class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">Ukuran Font Arab</label>
+            <div class="flex items-center space-x-2">
+                <button onclick="changeFontSize(-2)"
+                    class="p-1 rounded-full text-xs border border-gray-300 dark:border-slate-600 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors duration-300">A-</button>
+                <span id="current-font-size" class="text-sm font-semibold">28px</span>
+                <button onclick="changeFontSize(2)"
+                    class="p-1 rounded-full text-sm border border-gray-300 dark:border-slate-600 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors duration-300">A+</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="pt-20 pb-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div id="app-container" class="transition-all duration-500">
+            <!-- Content will be injected here -->
+        </div>
+    </main>
+
+    <!-- Sticky Audio Player (Halaman Murottal) -->
+    <div id="murottal-player"
+        class="sticky-player hidden bg-white dark:bg-slate-800 p-4 border-t border-gray-200 dark:border-slate-700 transition-colors duration-300">
+        <div class="flex items-center justify-between max-w-4xl mx-auto">
+            <div class="flex-1 min-w-0">
+                <p id="player-status" class="text-sm font-semibold text-cyan-600 dark:text-cyan-400 truncate">Memuat...
+                </p>
+                <p id="player-info" class="text-xs text-gray-500 dark:text-gray-400 truncate">Surah An-Naba, Ayat 1-40.
+                    Qari: Mishary Alafasy</p>
+            </div>
+            <div class="flex items-center space-x-4 ml-4">
+                <button id="rewind-btn"
+                    class="p-2 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-600 transition-colors duration-300"
+                    title="Ayat Sebelumnya">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                        <line x1="5" y1="19" x2="5" y2="5"></line>
+                    </svg>
+                </button>
+                <button id="play-pause-btn"
+                    class="p-4 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/50 hover:bg-emerald-600 transition-colors duration-300"
+                    title="Putar/Jeda">
+                    <svg id="play-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round" class="hidden">
+                        <rect x="6" y="4" width="4" height="16"></rect>
+                        <rect x="14" y="4" width="4" height="16"></rect>
+                    </svg>
+                </button>
+                <button id="forward-btn"
+                    class="p-2 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-600 transition-colors duration-300"
+                    title="Ayat Selanjutnya">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                        <line x1="19" y1="5" x2="19" y2="19"></line>
+                    </svg>
+                </button>
+            </div>
+            <audio id="murottal-audio" src="" preload="auto"></audio>
+        </div>
+    </div>
+
+    <script>
+        // ===========================================
+        // 1. DATA TIRUAN (MOCK DATA)
+        // ===========================================
+
+        const MOCK_SURAH = {
+            id: 78,
+            name: "An-Naba'",
+            english: "The Tidings",
+            ayahs: [
+                { id: 1, text: "عَمَّ يَتَسَآءَلُونَ", translation: "Tentang apakah mereka saling bertanya-tanya?" },
+                { id: 2, text: "عَنِ ٱلنَّبَإِ ٱلْعَظِيمِ", translation: "Tentang berita yang besar (hari berbangkit)." },
+                { id: 3, text: "ٱلَّذِى هُمْ فِيهِ مُخْتَلِفُونَ", translation: "Yang dalam hal itu mereka berselisih." },
+                { id: 4, text: "كَلَّا سَيَعْلَمُونَ", translation: "Sekali-kali tidak! Kelak mereka akan mengetahui," },
+                { id: 5, text: "ثُمَّ كَلَّا سَيَعْلَمُونَ", translation: "kemudian sekali-kali tidak! Kelak mereka akan mengetahui." },
+            ],
+            // Data timing tiruan: [Ayat ID, Durasi Simulasi (ms)]
+            timingData: [
+                [1, 3000],
+                [2, 4500],
+                [3, 5000],
+                [4, 2500],
+                [5, 4000],
+            ]
+        };
+
+        const MOCK_QARI = [
+            { id: 1, name: "Mishary Alafasy", url: "https://example.com/audio/alafasy_78.mp3" },
+            { id: 2, name: "Abdurrahman As-Sudais", url: "https://example.com/audio/sudais_78.mp3" }
+        ];
+
+        const MOCK_INSIGHT = {
+            terjemahanLain: "English: About what are they questioning?",
+            tafsirRingkas: "Surah ini dimulai dengan pertanyaan untuk menarik perhatian kepada kebangkitan yang akan datang dan Hari Penghakiman.",
+            asbabunNuzul: "Diriwayatkan bahwa ayat-ayat ini turun ketika kaum Quraisy saling bertanya-tanya tentang hari kiamat dan kenabian Muhammad ﷺ.",
+            kosakata: [
+                { word: "عَمَّ", arti: "Tentang apa" },
+                { word: "يَتَسَآءَلُونَ", arti: "Mereka saling bertanya" }
+            ]
+        };
+
+        // ===========================================
+        // 2. STATE & FIREBASE
+        // ===========================================
+
+        let appState = {
+            currentPage: 'home',
+            currentSurah: MOCK_SURAH.id,
+            currentAyah: 1,
+            currentQari: MOCK_QARI[0],
+            isDarkMode: false,
+            fontSize: 28, // Default font size for Arabic text
+            murottalInterval: null,
+            isPlaying: false,
+        };
+
+        const PREF_DOC_PATH = (userId) => {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            return `artifacts/${appId}/users/${userId}/user_preferences/settings`;
+        };
+
+        /**
+         * Memuat preferensi pengguna dari Firestore atau default lokal.
+         */
+        window.loadUserPreferences = async () => {
+            if (!window.firebaseInitialized) return;
+
+            // Display user ID
+            const idDisplay = document.getElementById('user-id-display');
+            idDisplay.textContent = `UID: ${window.userId.substring(0, 8)}...`;
+
+            if (window.db && window.userId) {
+                const docRef = doc(window.db, PREF_DOC_PATH(window.userId));
+
+                // Use onSnapshot for real-time updates (optional for prefs, but good practice)
+                onSnapshot(docRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        appState.isDarkMode = data.isDarkMode ?? appState.isDarkMode;
+                        appState.fontSize = data.fontSize ?? appState.fontSize;
+                        appState.currentSurah = data.lastRead?.surah ?? appState.currentSurah;
+                        appState.currentAyah = data.lastRead?.ayah ?? appState.currentAyah;
+                        applyThemeAndFont();
+                        // Render UI after loading prefs
+                        window.navigateTo(appState.currentPage);
+                    } else {
+                        // Document does not exist, apply defaults and render
+                        console.log("No preferences found. Applying defaults.");
+                        applyThemeAndFont();
+                        window.navigateTo(appState.currentPage);
+                        // Save initial state to Firestore
+                        window.saveUserPreferences();
+                    }
+                }, (error) => {
+                    console.error("Error listening to preferences:", error);
+                    // Fallback to local defaults if error
+                    applyThemeAndFont();
+                    window.navigateTo(appState.currentPage);
+                });
+            } else {
+                // If Firebase not available, use local defaults and render
+                applyThemeAndFont();
+                window.navigateTo(appState.currentPage);
+            }
+        };
+
+        /**
+         * Menyimpan preferensi pengguna ke Firestore.
+         */
+        window.saveUserPreferences = async () => {
+            if (!window.db || !window.userId) {
+                console.log("Firebase not ready for saving.");
+                return;
+            }
+
+            try {
+                const docRef = doc(window.db, PREF_DOC_PATH(window.userId));
+                await setDoc(docRef, {
+                    isDarkMode: appState.isDarkMode,
+                    fontSize: appState.fontSize,
+                    lastRead: {
+                        surah: appState.currentSurah,
+                        ayah: appState.currentAyah,
+                        surahName: MOCK_SURAH.name,
+                    },
+                    timestamp: new Date().toISOString()
+                }, { merge: true });
+                console.log("Preferences saved successfully.");
+            } catch (e) {
+                console.error("Error saving preferences: ", e);
+            }
+        };
+
+
+        // ===========================================
+        // 3. UI/TEMA/FONT CONTROLS
+        // ===========================================
+
+        /**
+         * Menerapkan tema (Dark/Light) dan ukuran font yang tersimpan.
+         */
+        function applyThemeAndFont() {
+            const body = document.body;
+            if (appState.isDarkMode) {
+                body.classList.add('dark');
+                document.getElementById('sun-icon').classList.add('hidden');
+                document.getElementById('moon-icon').classList.remove('hidden');
+            } else {
+                body.classList.remove('dark');
+                document.getElementById('sun-icon').classList.remove('hidden');
+                document.getElementById('moon-icon').classList.add('hidden');
+            }
+
+            const quranTextElements = document.querySelectorAll('.quran-text');
+            quranTextElements.forEach(el => {
+                el.style.fontSize = `${appState.fontSize}px`;
+            });
+            document.getElementById('current-font-size').textContent = `${appState.fontSize}px`;
+        }
+
+        /**
+         * Mengubah tema (Mode Malam).
+         */
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            appState.isDarkMode = !appState.isDarkMode;
+            applyThemeAndFont();
+            window.saveUserPreferences();
+        });
+
+        /**
+         * Mengubah ukuran font Arab dan menyimpannya.
+         * @param {number} delta - Perubahan ukuran font (misalnya +2 atau -2).
+         */
+        function changeFontSize(delta) {
+            const newSize = appState.fontSize + delta;
+            if (newSize >= 18 && newSize <= 48) { // Batasan ukuran font
+                appState.fontSize = newSize;
+                applyThemeAndFont();
+                window.saveUserPreferences();
+                // Re-render the current page to ensure the change takes effect immediately on visible text
+                window.navigateTo(appState.currentPage, false);
+            }
+        }
+        window.changeFontSize = changeFontSize; // Expose to global scope for HTML buttons
+
+        /**
+         * Menampilkan/menyembunyikan kontrol font.
+         */
+        function toggleFontControls() {
+            const controls = document.getElementById('font-controls');
+            controls.classList.toggle('hidden');
+        }
+        window.toggleFontControls = toggleFontControls;
+
+
+        // ===========================================
+        // 4. NAVIGATION & RENDERING
+        // ===========================================
+
+        /**
+         * Navigasi ke halaman tertentu.
+         * @param {string} page - Nama halaman ('home', 'murottal', 'ensiklopedia').
+         * @param {boolean} shouldFade - Apakah menggunakan efek fade-in.
+         */
+        window.navigateTo = (page, shouldFade = true) => {
+            appState.currentPage = page;
+            const container = document.getElementById('app-container');
+            let content = '';
+            let playerVisible = false;
+
+            if (shouldFade) {
+                container.classList.remove('fade-in');
+                void container.offsetWidth; // Trigger reflow
+                container.classList.add('fade-in');
+            }
+
+            switch (page) {
+                case 'home':
+                    content = renderHomePage();
+                    break;
+                case 'murottal':
+                    content = renderMurottalPage();
+                    playerVisible = true;
+                    break;
+                case 'ensiklopedia':
+                    content = renderEnsiklopediaPage();
+                    break;
+                default:
+                    content = renderHomePage();
+            }
+
+            container.innerHTML = content;
+            document.getElementById('murottal-player').classList.toggle('hidden', !playerVisible);
+
+            // Post-render actions
+            if (page === 'murottal') {
+                highlightCurrentAyah(); // Highlight last read ayah upon loading
+            }
+            applyThemeAndFont(); // Ensure new content inherits theme/font
+        };
+
+
+        // ===========================================
+        // 5. HOMEPAGE RENDER (Tata Letak 3a, 3b, 3c)
+        // ===========================================
+
+        function renderHomePage() {
+            const lastReadInfo = `Surah ${MOCK_SURAH.name} (Ayat ${appState.currentAyah})`;
+            const buttonClass = "flex flex-col items-center p-6 bg-white dark:bg-slate-800 rounded-xl shadow-lg hover:shadow-xl hover:bg-gray-50 dark:hover:bg-slate-700 transition-all duration-300 transform hover:scale-105 border border-gray-100 dark:border-slate-700";
+
+            return `
+                <!-- Hero Section Tenang -->
+                <div class="relative bg-emerald-500/10 dark:bg-slate-800/50 rounded-2xl p-10 sm:p-16 mb-12 overflow-hidden">
+                    <!-- Latar belakang: Gradien lembut atau placeholder kaligrafi -->
+                    <div class="absolute inset-0 opacity-10 dark:opacity-5" style="background-image: url('https://placehold.co/1200x400/10B981/ffffff?text=KALIGRAFI+ARTISTIK'); background-size: cover; background-position: center;"></div>
+                    <div class="relative text-center">
+                        <h2 class="text-3xl sm:text-4xl font-extrabold mb-4 text-gray-800 dark:text-gray-100">
+                            Selamat Datang di Qur'an Insight
+                        </h2>
+                        <p class="text-xl mb-8 text-gray-600 dark:text-gray-300">
+                            Nikmati Tadarus yang Mendalam, Ayat demi Ayat.
+                        </p>
+                        <button onclick="navigateTo('murottal')" class="bg-cyan-600 text-white font-bold py-3 px-8 rounded-full shadow-lg shadow-cyan-500/50 hover:bg-cyan-700 transition-all duration-300 transform hover:scale-105">
+                            Lanjutkan Tadarus
+                        </button>
+                        <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Terakhir dibaca: ${lastReadInfo}</p>
+                    </div>
+                </div>
+
+                <!-- Akses Cepat Section -->
+                <h3 class="text-2xl font-bold mb-6 text-gray-800 dark:text-gray-100 border-b pb-2 border-gray-200 dark:border-slate-700">
+                    Akses Cepat
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    
+                    <button onclick="navigateTo('murottal')" class="${buttonClass}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-emerald-500 mb-3"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><path d="M10 2l4 2"></path><path d="M12 2v6"></path><path d="M12 22v-6"></path><path d="M15 10l-3 3-3-3"></path></svg>
+                        <span class="font-semibold text-lg text-gray-800 dark:text-gray-100">Daftar Surah</span>
+                        <span class="text-sm text-gray-500 dark:text-gray-400 mt-1">Pilih Surah dan Juz</span>
+                    </button>
+
+                    <div class="${buttonClass}" onclick="alert('Fitur Pilihan Qari sedang dikembangkan.')">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-cyan-600 mb-3"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v5"></path><path d="M16 12l-4 4-4-4"></path></svg>
+                        <span class="font-semibold text-lg text-gray-800 dark:text-gray-100">Pilihan Qari</span>
+                        <span class="text-sm text-gray-500 dark:text-gray-400 mt-1">Ganti Qari Favorit Anda</span>
+                    </div>
+
+                    <button onclick="navigateTo('ensiklopedia')" class="${buttonClass}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-indigo-500 mb-3"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                        <span class="font-semibold text-lg text-gray-800 dark:text-gray-100">Ensiklopedia Ayat</span>
+                        <span class="text-sm text-gray-500 dark:text-gray-400 mt-1">Terjemahan, Tafsir & Asbabun Nuzul</span>
+                    </button>
+                </div>
+            `;
+        }
+
+        // ===========================================
+        // 6. MUROTTAL PAGE RENDER & SYNC (Fitur 4a-4d)
+        // ===========================================
+
+        function renderMurottalPage() {
+            // Stop any existing interval before rendering new page
+            if (appState.murottalInterval) {
+                clearInterval(appState.murottalInterval);
+                appState.murottalInterval = null;
+            }
+            appState.isPlaying = false; // Reset play state
+
+            const ayahListHtml = MOCK_SURAH.ayahs.map(ayah => `
+                <div id="ayah-${ayah.id}" class="ayah-item p-4 mb-6 rounded-xl border border-gray-200 dark:border-slate-700 transition-all duration-300 cursor-pointer hover:shadow-lg hover:border-cyan-400 dark:hover:border-cyan-600"
+                     onclick="showInsight(${ayah.id})">
+                    <!-- Teks Arab Sinkronisasi -->
+                    <div class="quran-text text-3xl sm:text-4xl leading-loose" style="font-size: ${appState.fontSize}px;">
+                        ${ayah.text}
+                    </div>
+                    <!-- Terjemahan dan Tombol Insight Cepat -->
+                    <div class="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 dark:border-slate-700">
+                        <p class="text-sm italic text-gray-600 dark:text-gray-400">
+                            <span class="font-semibold text-cyan-600 dark:text-cyan-400">(${MOCK_SURAH.id}:${ayah.id})</span> ${ayah.translation}
+                        </p>
+                        <button class="p-2 text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors duration-200" title="Insight Corner">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            return `
+                <h2 class="text-3xl font-bold text-center mb-4 text-emerald-600 dark:text-emerald-400">${MOCK_SURAH.name} (${MOCK_SURAH.english})</h2>
+                <p class="text-center text-gray-500 dark:text-gray-400 mb-8">
+                    Qari: ${appState.currentQari.name} | Memulai dari Ayat ${appState.currentAyah}
+                </p>
+
+                <!-- Tampilan Ayat & Highlight Sinkronisasi -->
+                <div id="ayat-display" class="h-[60vh] overflow-y-auto px-2 lg:px-8 bg-white dark:bg-slate-900 rounded-xl shadow-inner p-6">
+                    ${ayahListHtml}
+                </div>
+
+                <div class="flex justify-center mt-6">
+                    <button onclick="startMurottal()" class="bg-emerald-600 text-white font-bold py-2 px-6 rounded-lg shadow-lg shadow-emerald-500/50 hover:bg-emerald-700 transition-all duration-300">
+                        Mulai Murottal & Sinkronisasi
+                    </button>
+                </div>
+            `;
+        }
+
+        /**
+         * Simulasikan sinkronisasi audio dan teks.
+         */
+        function startMurottal() {
+            const audio = document.getElementById('murottal-audio');
+            const playPauseBtn = document.getElementById('play-pause-btn');
+            const playIcon = document.getElementById('play-icon');
+            const pauseIcon = document.getElementById('pause-icon');
+            const playerStatus = document.getElementById('player-status');
+
+            if (appState.isPlaying) {
+                // Pause simulation
+                clearInterval(appState.murottalInterval);
+                appState.murottalInterval = null;
+                appState.isPlaying = false;
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+                playerStatus.textContent = "Dijeda. Surah An-Naba, Ayat " + appState.currentAyah;
+                // audio.pause(); // Hypothetically
+                return;
+            }
+
+            // Start simulation
+            appState.isPlaying = true;
+            playIcon.classList.add('hidden');
+            pauseIcon.classList.remove('hidden');
+            // audio.play(); // Hypothetically
+
+            // Start from the current Ayah index
+            let currentAyahIndex = MOCK_SURAH.ayahs.findIndex(a => a.id === appState.currentAyah);
+
+            function proceedAyah() {
+                if (currentAyahIndex >= MOCK_SURAH.ayahs.length) {
+                    // Murottal selesai
+                    clearInterval(appState.murottalInterval);
+                    appState.murottalInterval = null;
+                    appState.isPlaying = false;
+                    playIcon.classList.remove('hidden');
+                    pauseIcon.classList.add('hidden');
+                    playerStatus.textContent = "Selesai. Surah An-Naba";
+                    appState.currentAyah = 1; // Reset for next play
+                    highlightCurrentAyah();
+                    window.saveUserPreferences();
+                    return;
+                }
+
+                const currentAyahData = MOCK_SURAH.ayahs[currentAyahIndex];
+                const timing = MOCK_SURAH.timingData.find(t => t[0] === currentAyahData.id);
+                const duration = timing ? timing[1] : 5000; // Default 5s
+
+                appState.currentAyah = currentAyahData.id;
+                playerStatus.textContent = `Sedang Membaca: Ayat ${appState.currentAyah}`;
+
+                highlightCurrentAyah();
+
+                // Scroll the highlighted ayah into view
+                const ayahElement = document.getElementById(`ayah-${appState.currentAyah}`);
+                if (ayahElement) {
+                    ayahElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+
+                currentAyahIndex++;
+                window.saveUserPreferences();
+
+                // Set the interval for the next ayah based on the mock duration
+                if (appState.murottalInterval) {
+                    clearInterval(appState.murottalInterval);
+                }
+                appState.murottalInterval = setTimeout(proceedAyah, duration);
+            }
+
+            // Start the sequence
+            proceedAyah();
+        }
+        window.startMurottal = startMurottal;
+
+        /**
+         * Menerapkan highlight pada ayat yang sedang diputar.
+         */
+        function highlightCurrentAyah() {
+            document.querySelectorAll('.ayah-item').forEach(el => {
+                el.classList.remove('highlighted-ayah');
+                el.classList.remove('dark:bg-slate-700', 'bg-white'); // Remove background overrides
+                el.classList.add('bg-white', 'dark:bg-slate-900');
+            });
+
+            const currentAyahEl = document.getElementById(`ayah-${appState.currentAyah}`);
+            if (currentAyahEl) {
+                currentAyahEl.classList.add('highlighted-ayah');
+                currentAyahEl.classList.remove('bg-white', 'dark:bg-slate-900');
+            }
+        }
+
+        /**
+         * Menampilkan Insight Corner untuk Ayat tertentu (Fitur 5).
+         */
+        function showInsight(ayahId) {
+            const ayah = MOCK_SURAH.ayahs.find(a => a.id === ayahId);
+            if (!ayah) return;
+
+            // Update appState and navigate to ensiklopedia page
+            appState.currentAyah = ayahId;
+            window.navigateTo('ensiklopedia');
+        }
+        window.showInsight = showInsight;
+
+
+        // ===========================================
+        // 7. ENSIKLOPEDIA PAGE RENDER (Fitur 5)
+        // ===========================================
+
+        function renderEnsiklopediaPage() {
+            const ayah = MOCK_SURAH.ayahs.find(a => a.id === appState.currentAyah);
+            if (!ayah) return '<p class="text-center mt-10 text-red-500">Ayat tidak ditemukan.</p>';
+
+            const insightHtml = `
+                <div class="space-y-8">
+                    <!-- Terjemahan Multibahasa -->
+                    <div class="p-6 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700">
+                        <h4 class="text-xl font-semibold mb-3 flex items-center text-cyan-600 dark:text-cyan-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8ZM12 6v6l4 2"></path></svg>
+                            Terjemahan Lain
+                        </h4>
+                        <p class="text-gray-700 dark:text-gray-300">${MOCK_INSIGHT.terjemahanLain}</p>
+                    </div>
+
+                    <!-- Tafsir Ringkas -->
+                    <div class="p-6 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700">
+                        <h4 class="text-xl font-semibold mb-3 flex items-center text-emerald-600 dark:text-emerald-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path></svg>
+                            Tafsir Ringkas
+                        </h4>
+                        <p class="text-gray-700 dark:text-gray-300">${MOCK_INSIGHT.tafsirRingkas}</p>
+                    </div>
+
+                    <!-- Asbabun Nuzul -->
+                    <div class="p-6 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700">
+                        <h4 class="text-xl font-semibold mb-3 flex items-center text-orange-500 dark:text-orange-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><path d="M14 2v5h5"></path><path d="M12 18v-6"></path><path d="M9 15h6"></path></svg>
+                            Asbabun Nuzul
+                        </h4>
+                        <p class="text-gray-700 dark:text-gray-300">${MOCK_INSIGHT.asbabunNuzul}</p>
+                    </div>
+
+                    <!-- Analisis Kosakata Per Kata (Infografis Sederhana) -->
+                    <div class="p-6 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700">
+                        <h4 class="text-xl font-semibold mb-4 flex items-center text-indigo-600 dark:text-indigo-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M7 7h.01"></path><path d="M17 7h.01"></path><path d="M12 3v18"></path><path d="M9 3h6"></path><path d="M9 21h6"></path></svg>
+                            Analisis Kosakata Per Kata
+                        </h4>
+                        <div class="grid grid-cols-2 gap-4">
+                            ${MOCK_INSIGHT.kosakata.map(item => `
+                                <div class="bg-gray-50 dark:bg-slate-700 p-3 rounded-lg border border-gray-200 dark:border-slate-600">
+                                    <p class="quran-text text-xl font-bold text-center">${item.word}</p>
+                                    <p class="text-sm text-center text-gray-500 dark:text-gray-400 mt-1">Arti: ${item.arti}</p>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex justify-center mt-10">
+                    <button onclick="navigateTo('murottal')" class="bg-indigo-600 text-white font-bold py-2 px-6 rounded-full shadow-lg shadow-indigo-500/50 hover:bg-indigo-700 transition-all duration-300">
+                        Kembali ke Tadarus
+                    </button>
+                </div>
+            `;
+        }
+
+        // ===========================================
+        // 8. INITIALIZATION
+        // ===========================================
+
+        window.onload = function () {
+            // Check if Firebase is already initialized by the module script
+            if (!window.firebaseInitialized) {
+                // If not, wait for the auth listener to finish its work
+                console.log("Waiting for Firebase initialization...");
+                // The loadUserPreferences call is handled inside the onAuthStateChanged listener
+            } else {
+                // If the module script finished quickly, call it directly
+                window.loadUserPreferences();
+            }
+        };
+
+        // Ensure functions are exposed to the global scope for HTML event handlers
+        // (already done for changeFontSize, toggleFontControls, navigateTo, startMurottal, showInsight)
+    </script>
+</body>
+
+</html>
